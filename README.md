@@ -16,13 +16,14 @@ Measured on the module over USB:
 You need the module, a USB-C data cable, and Python 3 with `pip install esptool pyserial`.
 Download `thermview-firmware.bin` from this repo's
 [Releases](https://github.com/exie1122/thermview-firmware/releases) and `tools/nvs_set_str.py`.
-Only the app and one setting are written; the module's calibration and other partitions are kept.
+Only the app and one setting are written; everything else on the module is kept.
 
 1. Put the module in download mode: hold BOOT, tap RESET, let go of BOOT. A new serial port shows
    up (USB ID 303A:1001); it is `COMx` below.
-2. Back up the whole flash (2 MB), so you can go back to the stock firmware:
+2. Back up the whole flash, so you can go back to the stock firmware (modules ship with 2 or
+   16 MB; `ALL` reads whatever is there):
    ```
-   python -m esptool --chip esp32s3 -p COMx read_flash 0 0x200000 backup.bin
+   python -m esptool --chip esp32s3 -p COMx read_flash 0 ALL backup.bin
    ```
 3. Switch the module from Wi-Fi to USB mode (setting `BFI_OP_MODE` = `1` in NVS namespace
    `meridian`):
@@ -34,16 +35,19 @@ Only the app and one setting are written; the module's calibration and other par
    BluFi app, `op_mode`); set it to USB there and skip `nvs_usb.bin` below.
 4. Write the setting and the firmware:
    ```
-   python -m esptool --chip esp32s3 -p COMx write_flash 0x9000 nvs_usb.bin 0x10000 thermview-firmware.bin
+   python -m esptool --chip esp32s3 -p COMx --after watchdog_reset write_flash 0x9000 nvs_usb.bin 0x10000 thermview-firmware.bin
    ```
-5. Tap RESET. The module now shows up as a SenXor EVK (USB ID 0416:B002) on another port. Start
-   Thermview; it finds the module and connects by itself.
+   `--after watchdog_reset` matters: esptool's default reset leaves this board in download mode.
+5. The module restarts and shows up as a SenXor EVK (USB ID 0416:B002) on another port. If it
+   doesn't, tap RESET or replug it. Start Thermview; it finds the module and connects by itself.
 
 Later updates need no buttons: `python tools/flash_app.py thermview-firmware.bin` opens the
 module's port at 1200 baud, which reboots it into download mode, writes the app and restarts it.
 
 To undo everything: download mode as in step 1, then
-`python -m esptool --chip esp32s3 -p COMx write_flash 0 backup.bin`, then tap RESET.
+`python -m esptool --chip esp32s3 -p COMx --after watchdog_reset write_flash --flash_mode keep --flash_size keep --flash_freq keep 0 backup.bin`.
+The sensor's own calibration is stored on the sensor, not in the ESP32's flash, so none of this
+touches it.
 
 Only USB mode has been tested with this firmware. Thermview turns the module's own filters off
 when it connects and denoises on the PC instead; other SenXor software works too, but with the
