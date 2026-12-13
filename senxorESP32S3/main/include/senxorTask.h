@@ -21,6 +21,7 @@
 
 typedef struct senxorFrame{
 	uint16_t mFrame[80*63];
+	uint32_t mDbg[40];				// Thermview timing probes, see tvTiming.h
 }senxorFrame;
 
 

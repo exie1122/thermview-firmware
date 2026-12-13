@@ -85,6 +85,7 @@ uint16_t IRAM_ATTR Drv_SPI_Read(void);
 void IRAM_ATTR Drv_SPI_Write(void);
 
 uint16_t IRAM_ATTR Drv_SPI_Transmit(void);
+void IRAM_ATTR Drv_SPI_ReadWords(uint16_t *dst, uint32_t n);
 
 uint16_t IRAM_ATTR Drv_SPI_DMA_Transmit(void);
 

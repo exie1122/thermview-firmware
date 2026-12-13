@@ -6,6 +6,9 @@
  * @copyright (C) 2018 Meridian Innovation
  ******************************************************************************/
 #include <stdio.h>
+#include "esp_timer.h"
+#include "../../../main/include/tvTiming.h"
+tvFilterStats tvFilt;
 #include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
@@ -194,14 +197,22 @@ void Initialize_Filter(void)
 {
 #ifdef MEDIAN_STARK
 
-	STARKBuff = heap_caps_malloc(FILTER_BUFFER*sizeof(uint16_t), MALLOC_CAP_SPIRAM);
+	STARKBuff = heap_caps_malloc(FILTER_BUFFER*sizeof(uint16_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);	// internal RAM is several times faster than PSRAM
+	if (STARKBuff == 0)
+	{
+		STARKBuff = heap_caps_malloc(FILTER_BUFFER*sizeof(uint16_t), MALLOC_CAP_SPIRAM);
+	}
 	if(STARKBuff == 0 )
 	{
 		free(STARKBuff);
 		return;
 	}
 
-	result = heap_caps_malloc(FILTER_BUFFER*sizeof(uint16_t), MALLOC_CAP_SPIRAM);
+	result = heap_caps_malloc(FILTER_BUFFER*sizeof(uint16_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+	if (result == 0)
+	{
+		result = heap_caps_malloc(FILTER_BUFFER*sizeof(uint16_t), MALLOC_CAP_SPIRAM);
+	}
 	if(result == 0 )
 	{
 		free(result);
@@ -209,7 +220,7 @@ void Initialize_Filter(void)
 	}
 
 	 // STARK
-	Acces_Write_Reg(0xB4, 3); 							// avg value set to 3
+	Acces_Write_Reg(0xB4, 1); 							// no frame averaging: every sensor frame is sent (stock averaged 3, a third of the rate)
 	Acces_Write_Reg(0xD0, 3); 							// ENABLE kalman filter
 	Acces_Write_Reg(0xD1, 10); 							// ENABLE kalman filter
 	Acces_Write_Reg(0xD2, 0); 							// ENABLE kalman filter
@@ -484,10 +495,18 @@ void Customer_imageprocessing(uint16_t* buffer, int l_FrameSize, uint16_t Frame_
 	minTemp = Frame_min;
 	maxTemp = Frame_max;
 
+	uint32_t tv0 = (uint32_t)esp_timer_get_time();
 	STARK_ImagePRocessing(buffer,F_FrameSize, &minTemp, &maxTemp, Tgain, module_type);
+	uint32_t tv1 = (uint32_t)esp_timer_get_time();
 	MEDIAN_ImagePRocessing(buffer,F_FrameSize);
+	uint32_t tv2 = (uint32_t)esp_timer_get_time();
 	KXMS_stabilizer(buffer, F_FrameSize, &minTemp, &maxTemp);
+	uint32_t tv3 = (uint32_t)esp_timer_get_time();
 	COnvert_Image_Transfer_Format(buffer, F_FrameSize);
+	tvFilt.stark_us = tv1 - tv0;
+	tvFilt.median_us = tv2 - tv1;
+	tvFilt.kxms_us = tv3 - tv2;
+	tvFilt.total_us = (uint32_t)esp_timer_get_time() - tv0;
 
 	// Find min max if KXMS_stabilizer is not used
 	if ((Image_Processing.MCU_REG_25.GetSet.Roll==0)&&(Image_Processing.MCU_REG_25.GetSet.KXMS==0)&&(Image_Processing.MCU_REG_20.GetSet.STARK_Enable==0))

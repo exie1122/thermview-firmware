@@ -93,7 +93,7 @@ void tcpServerTask(void * pvParameters)
 		if(xQueueReceive(senxorFrameQueue, &mSenxorFrameObj, portMAX_DELAY) && isClientConnected)
 		{
 			memcpy(mTxBuff+mMemcpyOffset, mSenxorFrameObj->mFrame, mMemcpySize*sizeof(uint16_t));		//Copy received object to buffer
-			sprintf((char *)&mTxBuff[mTxPacketSize - 4], "%04X", getCRC(mTxBuff+4,mTxPacketSize-4));	
+			sprintf((char *)&mTxBuff[mTxPacketSize - 4], "%04X", getCRC(mTxBuff+4,mTxPacketSize-8));
 			xSemaphoreTake(tcpServerSemaphore, portMAX_DELAY);
 			tcpServerSend(mTxBuff,mTxPacketSize);
 			xSemaphoreGive(tcpServerSemaphore);
@@ -466,7 +466,7 @@ void tcpServer_InitThermalBuff(void)
 {
 	memset(mTxBuff,0,PACKET_SIZE);
 	memset(mAckBuff, 0, sizeof(mAckBuff));
-	mMemcpySize = 80 * 64;
+	mMemcpySize = 80 * 63;
 	mTxSize = 10256;
 	mTxPacketSize = mTxSize; 
 	mMemcpyOffset = 12+80*2; 				//(80 words + 4 words)

@@ -10,7 +10,8 @@ message("========================================")
 # a SenXorLib optimised with that particular clock must be 
 # supplied with the program.
 #
-if(CONFIG_MI_ONBOARD_CLK)
+idf_build_get_property(tvSysclk3M TV_SYSCLK_3M)
+if(CONFIG_MI_ONBOARD_CLK AND NOT tvSysclk3M)
 
 set(isUse4MLib TRUE)
 else()

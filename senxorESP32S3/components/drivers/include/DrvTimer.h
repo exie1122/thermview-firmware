@@ -16,7 +16,13 @@
  * 				is divisible by 80. Otherwise there will be jittering in PWM signal
  *****************************************************************************/
 #define PWM_DUTY_RES		LEDC_TIMER_3_BIT					//PWM resolution
+#if TV_SYSCLK_3M
+#define PWM_FREQUENCY		3 * 1000 * 1000 					//The sensor's rated clock (25.5 fps), with the regular SenXorLib
+#define PWM_CLK_SRC			LEDC_USE_APB_CLK					//80 MHz / (3 MHz * 8) = 3.33: the 8-bit fractional divider gives 3.0012 MHz
+#else
 #define PWM_FREQUENCY		4 * 1000 * 1000 					//PWM Frequency. (Hz)
+#define PWM_CLK_SRC			LEDC_USE_XTAL_CLK
+#endif
 
 #if (CONFIG_ESPMODEL_S3EYE) || (CONFIG_ESPMODELS3_DevKitC1)
 #define PWM_OUTPUT_IO		40 									//Configure PWM output pin.

@@ -24,6 +24,13 @@ static int rx_dma_ch = -1;								//RX Channel allocated for a SPI transaction (
 static int tx_dma_ch = -1;								//TX Channel allocated for a SPI transaction (unused since ESP-IDF v5.3)
 static uint32_t selectSPISpd(const uint8_t sel);		//Select SPI clock speed by selection
 
+/*
+ * The data-ready interrupt (core 0) and the tasks that touch sensor registers (the capture loop on
+ * core 1, host commands on core 0) share one SPI controller. Every transaction holds this lock, which
+ * also masks the data-ready interrupt on the holding core.
+ */
+static portMUX_TYPE tvSpiLock = portMUX_INITIALIZER_UNLOCKED;
+
 /******************************************************************************
  * @brief       Drv_SPI_Init
  * @param       None
@@ -126,6 +133,7 @@ int Drv_SPI_Senxor_Read_Reg(const uint8_t reg)
 	uint8_t buff[4] = {(write&0xff00) >> 8  , (write&0x00ff)};				//buffer
 
 	uint8_t recvReg[4] = {0};
+	portENTER_CRITICAL_SAFE(&tvSpiLock);
 	Drv_SPI_DMA_Disable();
 	spi_ll_clear_int_stat(&GPSPI2);											//Clear SPI transfer done interrupt bit
 	spi_ll_set_mosi_bitlen(&GPSPI2, DEFAULT_SPI_LENGTH);					//Configure SPI data length
@@ -145,6 +153,7 @@ int Drv_SPI_Senxor_Read_Reg(const uint8_t reg)
 	Drv_Gpio_SSREGN_PIN_Set(1);
 
 	spi_ll_read_buffer(&GPSPI2,recvReg,DEFAULT_SPI_LENGTH);					//Read buffer from SPI
+	portEXIT_CRITICAL_SAFE(&tvSpiLock);
 
 	return (int) recvReg[1];					//Return the data received
 }
@@ -187,6 +196,7 @@ int Drv_SPI_Senxor_Write_Reg(const uint8_t reg, const uint8_t data)
 	const uint32_t write = Drv_SPI_Senxor_ConstructData(reg, 0x01, data);		//Construct the data for register writing
 	uint8_t buff[4] = {(write&0xff00) >> 8  , (write&0x00ff)};					//Load the data into buffer
 	uint8_t recvReg[4] = {0};															//Initialise receive buffer
+	portENTER_CRITICAL_SAFE(&tvSpiLock);
 	Drv_SPI_DMA_Disable();
 	spi_ll_clear_int_stat(&GPSPI2);													//Clear SPI transfer done interrupt bit
 	spi_ll_set_mosi_bitlen(&GPSPI2, DEFAULT_SPI_LENGTH);					//Configure the data length
@@ -204,6 +214,7 @@ int Drv_SPI_Senxor_Write_Reg(const uint8_t reg, const uint8_t data)
 	Drv_Gpio_SSREGN_PIN_Set(1);
 
 	spi_ll_read_buffer(&GPSPI2,recvReg,DEFAULT_SPI_LENGTH);
+	portEXIT_CRITICAL_SAFE(&tvSpiLock);
 
 	return (int)recvReg[0] << 8  | (int)recvReg[1];						//Return the data received. Meaningless for a register write operation.
 
@@ -335,6 +346,42 @@ uint16_t Drv_SPI_Transmit(void)
 	spi_ll_read_buffer(&GPSPI2,dataBuff,DEFAULT_SPI_LENGTH); //Read buffer after transfer complete
 	return dataBuff[0] << 8 | dataBuff[1];
 }
+/******************************************************************************
+ * @brief       Drv_SPI_ReadWords
+ * @param		dst - where the words go
+ * 				n   - number of 16-bit words
+ * @return      None
+ * @details     Same bus traffic as n calls of Drv_SPI_Transmit (one 16-bit transaction framed by
+ *				SSDATAN per word, 0x8000 on MOSI), but the controller is configured once rather than
+ *				per word and chip select is driven directly, which takes the per-word cost from about
+ *				3.9 us to the transfer itself. ISR safe.
+ *****************************************************************************/
+void IRAM_ATTR Drv_SPI_ReadWords(uint16_t *dst, uint32_t n)
+{
+	portENTER_CRITICAL_SAFE(&tvSpiLock);
+	GPSPI2.dma_conf.dma_rx_ena = 0;
+	GPSPI2.dma_conf.dma_tx_ena = 0;
+	spi_ll_master_set_cs_setup(&GPSPI2, 0);
+	spi_ll_master_set_cs_hold(&GPSPI2, 2);
+	spi_ll_set_mosi_bitlen(&GPSPI2, DEFAULT_SPI_LENGTH);
+	spi_ll_set_miso_bitlen(&GPSPI2, DEFAULT_SPI_LENGTH);
+	spi_ll_enable_mosi(&GPSPI2, 1);
+	spi_ll_enable_miso(&GPSPI2, 1);
+	spi_ll_apply_config(&GPSPI2);
+	for (uint32_t i = 0; i < n; i++)
+	{
+		GPSPI2.data_buf[0] = 0x0080;							// bytes 0x80 0x00, as dummy[]
+		GPSPI2.dma_int_clr.trans_done = 1;
+		gpio_ll_set_level(&GPIO, PIN_SSDATAN, 0);
+		spi_ll_user_start(&GPSPI2);
+		while (!GPSPI2.dma_int_raw.trans_done);
+		gpio_ll_set_level(&GPIO, PIN_SSDATAN, 1);
+		uint32_t w = GPSPI2.data_buf[0];
+		dst[i] = (uint16_t)(((w & 0xFF) << 8) | ((w >> 8) & 0xFF));
+	}
+	portEXIT_CRITICAL_SAFE(&tvSpiLock);
+}
+
 /******************************************************************************
  * @brief       selectSPISpd
  * @param		sel - Clock selection

@@ -7,6 +7,7 @@
  ******************************************************************************/
 #include "cmdParser.h"
 #include "SenXorLib.h"
+#include "../../../main/include/tvTiming.h"
 
 //public:
 extern int ApplicationReadVersion (int Address);
@@ -266,6 +267,11 @@ uint8_t cmdParser_CommitCmd(const cmdPhaser* pCmdPhaser, uint8_t* pAckBuff)
 		return 0;
 	}// End if
 
+	if(!strcmp((char*) pCmdPhaser->mCmd,"TVDG"))
+	{
+		extern uint8_t tvDiagAck(uint8_t *ack, int page);
+		return tvDiagAck(pAckBuff, tCmdLenInt > 8 ? pCmdPhaser->mData[0] - '0' : 0);
+	}
 	if(!strcmp((char*) pCmdPhaser->mCmd,CMD_WREG))
 	{
 #if CONFIG_MI_EVK_CP_DBG	
@@ -281,8 +287,14 @@ uint8_t cmdParser_CommitCmd(const cmdPhaser* pCmdPhaser, uint8_t* pAckBuff)
 
 		tAddrInt = toHex((char*)tAddr);
 		tValInt = toHex((char*)tVal);
-		Acces_Write_Reg(tAddrInt,tValInt);
-		
+		if (tAddrInt >= 0x20 && tAddrInt < 0x40)
+		{
+			tvQueueCustomerWrite(tAddrInt, tValInt);					// filter registers, which the library never forwards
+		}
+		else
+		{
+			Acces_Write_Reg(tAddrInt,tValInt);
+		}
 		pAckBuff[0]=' ';
 		pAckBuff[1]=' ';
 		pAckBuff[2]=' ';
@@ -296,8 +308,7 @@ uint8_t cmdParser_CommitCmd(const cmdPhaser* pCmdPhaser, uint8_t* pAckBuff)
 		pAckBuff[10]='E';
 		pAckBuff[11]='G';
 		sprintf((char *)&pAckBuff[12], "%04X", getCRC(pAckBuff+4,8));	// Add CRC field
-		pAckBuff[17]=0;
-		return 17;
+		return 16;															// without the trailing NUL
 	}
 	else if(!strcmp((char*) pCmdPhaser->mCmd,CMD_RREG))
 	{
@@ -312,6 +323,10 @@ uint8_t cmdParser_CommitCmd(const cmdPhaser* pCmdPhaser, uint8_t* pAckBuff)
 		if(tAddrInt == 0xB2 || tAddrInt == 0xB3)
 		{
 			rd = ApplicationReadVersion(tAddrInt);
+		}
+		else if (tAddrInt >= 0x20 && tAddrInt < 0x40)
+		{
+			rd = tvReadCustomer(tAddrInt);
 		}
 		else 
 		{
@@ -333,9 +348,8 @@ uint8_t cmdParser_CommitCmd(const cmdPhaser* pCmdPhaser, uint8_t* pAckBuff)
 		pAckBuff[11]='G';
 
 		sprintf((char *)&pAckBuff[12], "%02X", rd);
-		sprintf((char *)&pAckBuff[14], "%04X", getCRC(pAckBuff+4,10));	// Add CRC fieldBuff, 18);
-		pAckBuff[18]=0;
-		return 19;
+		sprintf((char *)&pAckBuff[14], "%04X", getCRC(pAckBuff+4,10));	// Add CRC field
+		return 18;															// without the trailing NUL
 	}
 	else if (!strcmp((char*) pCmdPhaser->mCmd,CMD_RRSE))
 	{

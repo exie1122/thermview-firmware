@@ -22,7 +22,7 @@ void Drv_PWM_init(void)
 	ledc_timer.timer_num        = LEDC_TIMER_1;				//Configure clock source.
 	ledc_timer.duty_resolution  = LEDC_TIMER_3_BIT;			//Configure timer resolution
 	ledc_timer.freq_hz          = PWM_FREQUENCY;			//Configure PWM frequency
-	ledc_timer.clk_cfg          = LEDC_USE_XTAL_CLK;		//Configure PWM timer clock source
+	ledc_timer.clk_cfg          = PWM_CLK_SRC;				//Configure PWM timer clock source
 	ledc_timer_config(&ledc_timer);
 
 	/*

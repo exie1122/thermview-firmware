@@ -40,7 +40,7 @@ void ESP32_Peri_Init(void)
 #endif
 
 
-	xTaskCreatePinnedToCore(Drv_Gpio_Init_DATA_IRQ, "Drv_Gpio_Init_DATA_IRQ", 3048, NULL, 20, NULL, 1);
+	xTaskCreatePinnedToCore(Drv_Gpio_Init_DATA_IRQ, "Drv_Gpio_Init_DATA_IRQ", 3048, NULL, 20, NULL, 0);	// interrupt on core 0; frame processing has core 1
 
 #ifdef CONFIG_MI_LCD_EN
 	LCDInit();										//Initialise LCD
